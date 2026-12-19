@@ -3,11 +3,14 @@ name: Semgrep PR Check
 on:
   # Scan changed files in PRs (diff-aware scanning):
   pull_request: {}
+  schedule:
+    - cron: "0 12 * * 3" # Wednesdays at noon UTC
   # Scan on-demand through GitHub Actions interface:
   workflow_dispatch: {}
 
 jobs:
   pr-security-check:
     name: PR Security Check
-    uses: Basis-Theory/public-security-workflows/.github/workflows/pr-check.yml@master
-    secrets: inherit
+    uses: Basis-Theory/public-security-workflows/.github/workflows/pr-check.yml@5ed0b93ddbaddc05345ba5e4b66815b6dc68c2ca
+    secrets:
+      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}

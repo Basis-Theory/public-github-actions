@@ -5,7 +5,9 @@ const mockCreateMessage = (mock: MockAdapter) => () => {
   mock
     .onPost("https://slack.com/api/chat.postMessage")
     .reply((config: AxiosRequestConfig) => {
-      expect(config).toMatchSnapshot();
+      const { signal, ...request } = config;
+      expect(signal?.aborted).toBe(false);
+      expect(request).toMatchSnapshot();
 
       return [
         200,
@@ -18,7 +20,9 @@ const mockCreateMessage = (mock: MockAdapter) => () => {
 
 const mockUpdateMessage = (mock: MockAdapter) => () => {
   mock.onPost("https://slack.com/api/chat.update").reply((config) => {
-    expect(config).toMatchSnapshot();
+    const { signal, ...request } = config;
+    expect(signal?.aborted).toBe(false);
+    expect(request).toMatchSnapshot();
 
     return [
       200,

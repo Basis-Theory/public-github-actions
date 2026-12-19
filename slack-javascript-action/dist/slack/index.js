@@ -29,6 +29,15 @@ var __importStar = (this && this.__importStar) || function (mod) {
     __setModuleDefault(result, mod);
     return result;
 };
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -36,34 +45,35 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.updateMessage = exports.sendMessage = void 0;
 const core = __importStar(__nccwpck_require__(7484));
 const axios_1 = __importDefault(__nccwpck_require__(7269));
-const getSlackAPIKey = () => core.getInput("slack-api-token");
-const sendMessage = (channel, blocks, text = "", thread_ts = "") => axios_1.default
-    .post("https://slack.com/api/chat.postMessage", {
-    channel,
-    blocks,
-    text,
-    thread_ts,
-}, {
-    headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getSlackAPIKey()}`,
-    },
-})
-    .then((res) => res.data);
+// The proxy can disconnect before CONNECT completes, before a socket
+// timeout starts. Bound the entire request, including tunnel setup.
+const REQUEST_DEADLINE_MS = 30000;
+const post = (method, data) => __awaiter(void 0, void 0, void 0, function* () {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_DEADLINE_MS);
+    try {
+        const response = yield axios_1.default.post(`https://slack.com/api/${method}`, data, {
+            signal: controller.signal,
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${core.getInput("slack-api-token")}`,
+            },
+        });
+        return response.data;
+    }
+    catch (error) {
+        if (controller.signal.aborted) {
+            throw new Error(`Slack ${method} timed out after 30 seconds`);
+        }
+        throw error;
+    }
+    finally {
+        clearTimeout(timer);
+    }
+});
+const sendMessage = (channel, blocks, text = "", thread_ts = "") => post("chat.postMessage", { channel, blocks, text, thread_ts });
 exports.sendMessage = sendMessage;
-const updateMessage = (channel, ts, blocks, text = "") => axios_1.default
-    .post("https://slack.com/api/chat.update", {
-    channel,
-    ts,
-    blocks,
-    text,
-}, {
-    headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getSlackAPIKey()}`,
-    },
-})
-    .then((res) => res.data);
+const updateMessage = (channel, ts, blocks, text = "") => post("chat.update", { channel, ts, blocks, text });
 exports.updateMessage = updateMessage;
 
 

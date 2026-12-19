@@ -6,7 +6,38 @@ export type SlackMessage = {
   channel: string;
 };
 
-const getSlackAPIKey = () => core.getInput("slack-api-token");
+// The proxy can disconnect before CONNECT completes, before a socket
+// timeout starts. Bound the entire request, including tunnel setup.
+const REQUEST_DEADLINE_MS = 30_000;
+
+const post = async (
+  method: "chat.postMessage" | "chat.update",
+  data: Record<string, unknown>
+): Promise<SlackMessage> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_DEADLINE_MS);
+  try {
+    const response = await axios.post<SlackMessage>(
+      `https://slack.com/api/${method}`,
+      data,
+      {
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${core.getInput("slack-api-token")}`,
+        },
+      }
+    );
+    return response.data;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`Slack ${method} timed out after 30 seconds`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const sendMessage = (
   channel: string,
@@ -14,46 +45,13 @@ const sendMessage = (
   text: string = "",
   thread_ts: string = ""
 ): Promise<SlackMessage> =>
-  axios
-    .post(
-      "https://slack.com/api/chat.postMessage",
-      {
-        channel,
-        blocks,
-        text,
-        thread_ts,
-      },
-      {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getSlackAPIKey()}`,
-        },
-      }
-    )
-    .then((res: any) => res.data);
+  post("chat.postMessage", { channel, blocks, text, thread_ts });
 
 const updateMessage = (
   channel: string,
   ts: string,
   blocks: any,
   text: string = ""
-): Promise<SlackMessage> =>
-  axios
-    .post(
-      "https://slack.com/api/chat.update",
-      {
-        channel,
-        ts,
-        blocks,
-        text,
-      },
-      {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getSlackAPIKey()}`,
-        },
-      }
-    )
-    .then((res: any) => res.data);
+): Promise<SlackMessage> => post("chat.update", { channel, ts, blocks, text });
 
 export { sendMessage, updateMessage };
